@@ -1,6 +1,13 @@
 ---
 - name: Forwarding IPv4 and letting iptables see bridged traffic
+  become: yes
   block:
+    - name: Ensure modules-load.d directory exists
+      file:
+        path: /etc/modules-load.d
+        state: directory
+        mode: '0755'
+
     - name: Loading Modules Boot Time
       copy:
         dest: "/etc/modules-load.d/k8s.conf"

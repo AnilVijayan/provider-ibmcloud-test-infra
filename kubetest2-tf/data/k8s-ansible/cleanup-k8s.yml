@@ -1,0 +1,95 @@
+---
+# Ansible Playbook to cleanup existing Kubernetes installation
+# Usage: ansible-playbook -i hosts.yml cleanup-k8s.yml
+# After cleanup, run: ansible-playbook -i hosts.yml install-k8s.yml
+
+- name: Cleanup existing Kubernetes installation
+  hosts:
+    - masters
+    - workers
+  become: yes
+  tasks:
+    - name: Display current kubeadm version
+      command: /usr/local/bin/kubeadm version -o short
+      register: current_version
+      ignore_errors: yes
+
+    - name: Show current version
+      debug:
+        msg: "Current kubeadm version: {{ current_version.stdout | default('Not installed') }}"
+
+    - name: Stop kubelet service
+      systemd:
+        name: kubelet
+        state: stopped
+      ignore_errors: yes
+
+    - name: Reset kubeadm (removes cluster configuration)
+      command: /usr/local/bin/kubeadm reset -f
+      ignore_errors: yes
+
+    - name: Remove Kubernetes binaries from /usr/local/bin
+      file:
+        path: "/usr/local/bin/{{ item }}"
+        state: absent
+      loop:
+        - kubeadm
+        - kubectl
+        - kubelet
+        - kube-proxy
+        - kube-apiserver
+        - kube-controller-manager
+        - kube-scheduler
+        - kubectl-convert
+
+    - name: Remove Kubernetes configuration directories
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/kubernetes
+        - /var/lib/kubelet
+        - /var/lib/etcd
+        - /root/.kube
+        - /home/{{ ansible_user }}/.kube
+
+    - name: Remove systemd kubelet service file
+      file:
+        path: /usr/lib/systemd/system/kubelet.service
+        state: absent
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: Clean up container images (containerd)
+      shell: |
+        ctr -n k8s.io images ls -q | xargs -r ctr -n k8s.io images rm
+      when: runtime == "containerd"
+      ignore_errors: yes
+
+    - name: Clean up container images (crio)
+      shell: |
+        crictl rmi --all
+      when: runtime == "crio"
+      ignore_errors: yes
+
+    - name: Remove iptables rules
+      shell: |
+        iptables -F
+        iptables -t nat -F
+        iptables -t mangle -F
+        iptables -X
+      ignore_errors: yes
+
+    - name: Cleanup complete message
+      debug:
+        msg: |
+          ===================================
+          Kubernetes cleanup complete!
+          ===================================
+          Next steps:
+          1. Run: ansible-playbook -i hosts.yml install-k8s.yml
+          2. This will install Kubernetes v1.35.1 with v1beta4 API support
+
+# Made with Bob

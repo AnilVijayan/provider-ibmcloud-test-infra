@@ -13,7 +13,8 @@
   when: inventory_hostname == groups['masters'][0]
 
 - name: Set up Calico CNI from manifest
-  command: kubectl create -f /tmp/calico.yaml
+  command: /usr/local/bin/kubectl create -f /tmp/calico.yaml
   environment:
     KUBECONFIG: /etc/kubernetes/admin.conf
   when: inventory_hostname == groups['masters'][0]
+  become: yes

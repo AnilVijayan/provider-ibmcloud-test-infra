@@ -39,6 +39,17 @@
       - iptables
   when: ansible_pkg_mgr == 'apt'
 
+- name: Create symlinks for Kubernetes binaries in /usr/bin for PATH compatibility
+  file:
+    src: "/usr/local/bin/{{ item }}"
+    dest: "/usr/bin/{{ item }}"
+    state: link
+    force: yes
+  loop:
+    - kubeadm
+    - kubectl
+    - kubelet
+
 - name: Template a kubelet service to /usr/lib/systemd/system/kubelet.service
   template:
     src: kubelet.service.j2
@@ -61,7 +72,7 @@
 
 - name: Perform kubeadm init on the control plane node based on LB configuration.
   command: >
-    kubeadm init --config /root/kubeadm.yaml
+    /usr/local/bin/kubeadm init --config /root/kubeadm.yaml
     {% if loadbalancer != '' %} --upload-certs{% endif %}
     {% if ignore_preflight_errors != '' %} --ignore-preflight-errors={{ ignore_preflight_errors }}{% endif %}
   when: inventory_hostname == groups['masters'][0]
@@ -71,8 +82,8 @@
   environment:
     KUBECONFIG: /etc/kubernetes/admin.conf
   shell: |
-    cert_key=$(kubeadm init phase upload-certs --upload-certs | tail -1)
-    kubeadm token create --print-join-command --certificate-key $cert_key
+    cert_key=$(/usr/local/bin/kubeadm init phase upload-certs --upload-certs | tail -1)
+    /usr/local/bin/kubeadm token create --print-join-command --certificate-key $cert_key
   changed_when: false
   when: groups['masters']|length > 1 and inventory_hostname == groups['masters'][0]
   register: kubernetes_cp_join_command_result
@@ -114,13 +125,16 @@
   when: node_type == "master"
 
 - name: remove taint
-  command: "kubectl taint nodes --all node-role.kubernetes.io/control-plane-; kubectl taint nodes --all node-role.kubernetes.io/master-"
+  shell: |
+    /usr/local/bin/kubectl taint nodes --all node-role.kubernetes.io/control-plane- --overwrite || true
+    /usr/local/bin/kubectl taint nodes --all node-role.kubernetes.io/master- --overwrite || true
   environment:
     KUBECONFIG: /etc/kubernetes/admin.conf
   when: node_type == "master" and not ('workers' in groups and groups['workers'])
+  ignore_errors: true
 
 - name: Get the kubeadm join command from the Kubernetes master.
-  command: kubeadm token create --print-join-command
+  command: /usr/local/bin/kubeadm token create --print-join-command
   changed_when: false
   when: node_type == "master"
   register: kubernetes_join_command_result

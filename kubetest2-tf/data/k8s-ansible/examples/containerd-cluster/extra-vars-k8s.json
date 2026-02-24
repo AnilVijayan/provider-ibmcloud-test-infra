@@ -1,6 +1,6 @@
 {
   "directory": "release",
-  "build_version": "v1.21.3",
-  "release_marker": "release/v1.21.3",
+  "build_version": "v1.35.1",
+  "release_marker": "stable-1.35",
   "extra_cert": "169.48.19.202"
 }

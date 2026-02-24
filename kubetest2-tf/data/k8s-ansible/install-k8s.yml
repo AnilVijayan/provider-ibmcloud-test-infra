@@ -9,6 +9,7 @@
   hosts:
     - masters
     - workers
+  become: yes
   roles:
     - runtime
     - download-k8s
@@ -16,6 +17,9 @@
 
 - name: Install networking - calico
   hosts: masters
+  tags:
+    - calico
+    - cni
   roles:
     - role: install-calico
       when: cni_provider == "calico"
@@ -24,6 +28,10 @@
   hosts:
     - masters
     - workers
+  tags:
+    - flannel
+    - cni
   roles:
     - role: install-flannel
       when: cni_provider == "flannel"
+
